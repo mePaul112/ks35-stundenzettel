@@ -116,26 +116,24 @@
       <span><span id="summe">0 Std 0 Min</span> <span class="dez" id="summedez"></span></span></div>
     <div class="lohn" id="lohnzeile"></div>
     <div class="warnung" id="monatswarnung"></div>
-    <button class="btn-mail" id="mailen">📧 Per E-Mail senden (Stephan + Kanzlei)</button>
-    <button class="btn-pdf" id="pdf">📄 Als PDF speichern / teilen</button>
-    <div class="zeile">
-      <div><button class="btn-klein" id="wa">WhatsApp an Stephan</button></div>
-      <div><button class="btn-klein" id="kopieren">Text kopieren</button></div>
-    </div>
-    <div class="hinweis">Am Monatsende: erst <b>PDF teilen</b> oder direkt <b>E-Mail senden</b> —
-      die E-Mail ist schon fertig ausgefüllt, du musst nur auf Senden tippen.
-      Nichts verlässt das Handy, bevor du sendest.</div>
+    <button class="btn-mail" id="senden">📧 Stundenzettel senden (als PDF)</button>
+    <button class="btn-pdf" id="pdf">📄 PDF nur speichern</button>
+    <div class="hinweis">Am Monatsende auf <b>Senden</b> tippen und im Teilen-Fenster
+      <b>Gmail</b> (oder deine Mail-App) wählen — der Stundenzettel hängt dann automatisch
+      als <b>PDF</b> an. Empfänger: <b>lebensraum@schnitger.name</b> — die Adresse wird beim
+      Tippen auf „Senden" automatisch kopiert, im An-Feld einfach lange drücken → „Einfügen"
+      (ab dem zweiten Mal schlägt Gmail sie von selbst vor). Nichts verlässt das Handy,
+      bevor du sendest.</div>
   </div>
 
 </main>
-<footer>Stundenzettel-App · Daten nur lokal auf diesem Gerät · Version 1.2</footer>
+<footer>Stundenzettel-App · Daten nur lokal auf diesem Gerät · Version 1.3</footer>
 
 <script>
 "use strict";
 /* ===== Einstellungen (bei Bedarf anpassen) ===== */
-var MAIL_AN   = "lebensraum@schnitger.name";      // Stephan / Lebensraum KS35 GmbH
-var MAIL_CC   = "l.wilken@kanzlei-qlk.de";        // Kanzlei qlk, Frau Wilken (Lohn) — leeren ("") = erst nur an Stephan
-var WHATSAPP  = "491707681380";                   // Stephan mobil (0170 768 13 80)
+var MAIL_AN   = "lebensraum@schnitger.name";      // Stephan / Lebensraum KS35 GmbH — prüft und leitet an Kanzlei weiter
+                                                  // (Entscheidung 23.07.2026: nur PDF als Anhang, keine Text-Versandwege)
 var BESCHAEFTIGUNGSBEGINN = "2026-06-01";         // Vertragsbeginn — früher geht nicht
 var STUNDENSATZ = 15.00;                          // €/h brutto lt. Arbeitsvertrag
 var MINIJOB_GRENZE = 603;                         // €/Monat Geringfügigkeitsgrenze (Stand 2026)
@@ -294,20 +292,7 @@ function zeigeListe(){
   } else { mw.style.display="none"; }
 }
 
-function nachrichtBauen(){
-  var key=$("monat").value, eintraege=monatsEintraege(key),
-      zeilen=["Stundenzettel "+monatsName(key)+" – Janine Bertram",
-              "Lebensraum Körnerstraße 35 GmbH (Objekt Körnerstr. 35, Bremerhaven)",""],
-      summe=0;
-  eintraege.forEach(function(e){ var min=dauerMin(e); summe+=min;
-    zeilen.push(fmtTag(e.datum)+" "+taetigkeit(e)+" "+e.von+"–"+e.bis+
-      (+e.pause? " (Pause "+e.pause+" Min)":"")+" = "+fmtDauerKurz(min)); });
-  zeilen.push(""); zeilen.push("Summe: "+fmtDauer(summe)+" (= "+fmtDez(summe)+")");
-  zeilen.push("Stundensatz "+fmtEuro(STUNDENSATZ)+"/h – Lohn (rechnerisch): "+
-              fmtEuro(Math.round(summe/60*STUNDENSATZ*100)/100));
-  zeilen.push(""); zeilen.push("Erstellt mit der Stundenzettel-App am "+fmtTagVoll(heuteIso()));
-  return zeilen.join("\n");
-}
+function betreff(){ return "Stundenzettel "+monatsName($("monat").value)+" – Janine Bertram"; }
 
 /* ===== Mini-PDF-Generator: Tabellen-Layout (A4, ohne Fremdbibliothek) ===== */
 function pdfBytes(){
@@ -442,36 +427,36 @@ $("speichern").onclick=function(){
 
 $("abbrechen").onclick=function(){ formularLeeren(); zeigeListe(); };
 
-$("mailen").onclick=function(){
-  var key=$("monat").value,
-      url="mailto:"+MAIL_AN+
-          (MAIL_CC? "?cc="+encodeURIComponent(MAIL_CC):"?x=1")+
-          "&subject="+encodeURIComponent("Stundenzettel "+monatsName(key)+" – Janine Bertram")+
-          "&body="+encodeURIComponent(nachrichtBauen()+
-            "\n\n(Tipp: das PDF aus der App kann zusätzlich angehängt werden.)");
-  location.href=url;
+function pdfHerunterladen(datei){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(datei); a.download=datei.name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000);
+}
+
+$("senden").onclick=function(){
+  var datei=pdfDatei();
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(MAIL_AN).catch(function(){});
+  }
+  if(navigator.canShare && navigator.canShare({files:[datei]})){
+    navigator.share({files:[datei], title:betreff(),
+      text:betreff()+" als PDF im Anhang. Bitte senden an: "+MAIL_AN+" (Adresse ist bereits kopiert)."
+    }).catch(function(){});
+  } else {
+    // Desktop/ältere Browser: PDF herunterladen + Mail öffnen, Anhang manuell anhängen
+    pdfHerunterladen(datei);
+    location.href="mailto:"+MAIL_AN+"?subject="+encodeURIComponent(betreff())+
+      "&body="+encodeURIComponent("Der Stundenzettel wurde als PDF heruntergeladen ("+
+        datei.name+") — bitte dieser E-Mail anhängen.");
+  }
 };
 
 $("pdf").onclick=function(){
   var datei=pdfDatei();
   if(navigator.canShare && navigator.canShare({files:[datei]})){
     navigator.share({files:[datei], title:datei.name}).catch(function(){});
-  } else {
-    var a=document.createElement("a");
-    a.href=URL.createObjectURL(datei); a.download=datei.name;
-    document.body.appendChild(a); a.click();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000);
-  }
-};
-
-$("wa").onclick=function(){
-  window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(nachrichtBauen()),"_blank");
-};
-$("kopieren").onclick=function(){
-  var txt=nachrichtBauen();
-  if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(txt).then(function(){ alert("Text kopiert!"); });
-  } else { prompt("Text markieren und kopieren:", txt); }
+  } else { pdfHerunterladen(datei); }
 };
 $("monat").onchange=function(){ zeigeListe(); };
 
