@@ -8,6 +8,7 @@
   :root{
     --gruen:#1f7a4d; --gruen-hell:#e7f4ec; --rand:#d7dee2; --text:#22313a;
     --grau:#5c6b73; --rot:#b3402f; --blau:#1f5c7a; --bg:#f6f8f9; --karte:#ffffff;
+    --warn-bg:#fdf3e4; --warn:#8a5a13;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   body{margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -32,7 +33,10 @@
   .btn-pdf{background:#eef2f4; color:var(--text); margin-top:8px;}
   .btn-klein{background:#eef2f4; color:var(--text); margin-top:8px; font-weight:600; font-size:.9rem; padding:11px;}
   .hinweis{font-size:.82rem; color:var(--grau); margin-top:8px;}
-  .fehler{color:var(--rot); font-weight:700; font-size:.9rem; margin-top:8px; display:none;}
+  .fehler{color:var(--rot); font-weight:700; font-size:.9rem; margin-top:8px; display:none;
+          background:#fbeeec; border-radius:10px; padding:10px 12px;}
+  .warnung{color:var(--warn); font-weight:600; font-size:.85rem; margin-top:8px;
+           background:var(--warn-bg); border-radius:10px; padding:10px 12px; display:none;}
   .eintrag{display:flex; align-items:center; gap:10px; padding:10px 0;
            border-bottom:1px solid var(--rand);}
   .eintrag:last-child{border-bottom:0;}
@@ -49,6 +53,8 @@
          background:var(--gruen-hell); border-radius:10px; padding:12px; margin-top:12px;
          font-weight:700;}
   .summe .dez{font-size:.85rem; color:var(--grau); font-weight:600;}
+  .lohn{font-size:.85rem; color:var(--grau); margin-top:6px; text-align:right;}
+  .lohn.ueber{color:var(--rot); font-weight:700;}
   .leer{color:var(--grau); text-align:center; padding:14px 0;}
   .monatwahl{display:flex; gap:10px; align-items:center; margin-top:12px;}
   .monatwahl select{flex:1;}
@@ -108,6 +114,8 @@
     <div id="liste"></div>
     <div class="summe"><span>Summe</span>
       <span><span id="summe">0 Std 0 Min</span> <span class="dez" id="summedez"></span></span></div>
+    <div class="lohn" id="lohnzeile"></div>
+    <div class="warnung" id="monatswarnung"></div>
     <button class="btn-mail" id="mailen">📧 Per E-Mail senden (Stephan + Kanzlei)</button>
     <button class="btn-pdf" id="pdf">📄 Als PDF speichern / teilen</button>
     <div class="zeile">
@@ -120,7 +128,7 @@
   </div>
 
 </main>
-<footer>Stundenzettel-App · Daten nur lokal auf diesem Gerät · Version 1.1</footer>
+<footer>Stundenzettel-App · Daten nur lokal auf diesem Gerät · Version 1.2</footer>
 
 <script>
 "use strict";
@@ -128,6 +136,9 @@
 var MAIL_AN   = "lebensraum@schnitger.name";      // Stephan / Lebensraum KS35 GmbH
 var MAIL_CC   = "l.wilken@kanzlei-qlk.de";        // Kanzlei qlk, Frau Wilken (Lohn) — leeren ("") = erst nur an Stephan
 var WHATSAPP  = "491707681380";                   // Stephan mobil (0170 768 13 80)
+var BESCHAEFTIGUNGSBEGINN = "2026-06-01";         // Vertragsbeginn — früher geht nicht
+var STUNDENSATZ = 15.00;                          // €/h brutto lt. Arbeitsvertrag
+var MINIJOB_GRENZE = 603;                         // €/Monat Geringfügigkeitsgrenze (Stand 2026)
 var SPEICHER_SCHLUESSEL = "stundenzettel-bertram-v1";
 var MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August",
               "September","Oktober","November","Dezember"];
@@ -136,14 +147,16 @@ function lade(){ try{ return JSON.parse(localStorage.getItem(SPEICHER_SCHLUESSEL
 function sichere(e){ localStorage.setItem(SPEICHER_SCHLUESSEL, JSON.stringify(e)); }
 function $(id){ return document.getElementById(id); }
 
-var bearbeiteId = null;   // id des Eintrags im Ändern-Modus, sonst null
+var bearbeiteId = null;
 
 function minuten(hhmm){ var t=hhmm.split(":"); return (+t[0])*60+(+t[1]); }
 function dauerMin(e){ return minuten(e.bis)-minuten(e.von)-(+e.pause||0); }
 function fmtDauer(min){ return Math.floor(min/60)+" Std "+(min%60)+" Min"; }
 function fmtDauerKurz(min){ var h=Math.floor(min/60), m=min%60; return h+":"+(m<10?"0":"")+m+" h"; }
 function fmtDez(min){ return (Math.round(min/60*100)/100).toLocaleString("de-DE")+" h"; }
+function fmtEuro(x){ return x.toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2})+" €"; }
 function fmtTag(iso){ var t=iso.split("-"); return t[2]+"."+t[1]+"."; }
+function fmtTagVoll(iso){ var t=iso.split("-"); return t[2]+"."+t[1]+"."+t[0]; }
 function monatsSchluessel(iso){ return iso.slice(0,7); }
 function monatsName(key){ var t=key.split("-"); return MONATE[+t[1]-1]+" "+t[0]; }
 function heuteIso(){ var d=new Date(), p=function(n){return (n<10?"0":"")+n;};
@@ -151,7 +164,63 @@ function heuteIso(){ var d=new Date(), p=function(n){return (n<10?"0":"")+n;};
 function taetigkeit(e){ return e.was==="Sonstiges" && e.sonst ? "Sonstiges: "+e.sonst : e.was; }
 function monatsEintraege(key){
   return lade().filter(function(e){ return monatsSchluessel(e.datum)===key; })
-    .sort(function(a,b){ return a.datum<b.datum?-1:(a.datum>b.datum?1:0); });
+    .sort(function(a,b){ return a.datum===b.datum ? (a.von<b.von?-1:1) : (a.datum<b.datum?-1:1); });
+}
+function monatsSummeMin(key){
+  return monatsEintraege(key).reduce(function(s,e){ return s+dauerMin(e); },0);
+}
+
+/* ===== Feiertage (bundesweit + Bremen/Bremerhaven) ===== */
+function ostersonntag(jahr){ // Gauß/Butcher
+  var a=jahr%19,b=Math.floor(jahr/100),c=jahr%100,d=Math.floor(b/4),e=b%4,
+      f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,
+      i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+      mon=Math.floor((h+l-7*m+114)/31),tag=((h+l-7*m+114)%31)+1;
+  return new Date(jahr,mon-1,tag,12);
+}
+function feiertag(iso){ // Name oder null
+  var t=iso.split("-"), jahr=+t[0], mmtt=t[1]+"-"+t[2];
+  var fest={"01-01":"Neujahr","05-01":"Tag der Arbeit","10-03":"Tag der Dt. Einheit",
+            "10-31":"Reformationstag","12-25":"1. Weihnachtstag","12-26":"2. Weihnachtstag"};
+  if(fest[mmtt]) return fest[mmtt];
+  var os=ostersonntag(jahr), p=function(n){return (n<10?"0":"")+n;};
+  var beweglich={"-2":"Karfreitag","1":"Ostermontag","39":"Christi Himmelfahrt","50":"Pfingstmontag"};
+  for(var off in beweglich){
+    var d=new Date(os.getTime()+(+off)*86400000);
+    if(p(d.getMonth()+1)+"-"+p(d.getDate())===mmtt) return beweglich[off];
+  }
+  return null;
+}
+
+/* ===== Plausibilitäts-Prüfung ===== */
+function pruefe(e){
+  // liefert {fehler: "..."} (blockiert) oder {fragen: ["..."]} (Rückfragen) oder {}
+  var heute=heuteIso();
+  if(!e.datum) return {fehler:"Bitte den Tag auswählen."};
+  if(e.datum>heute) return {fehler:"Der Tag liegt in der Zukunft — bitte erst nach dem Einsatz eintragen."};
+  if(e.datum<BESCHAEFTIGUNGSBEGINN) return {fehler:"Der Tag liegt vor dem Beschäftigungsbeginn (01.06.2026)."};
+  if(!e.von||!e.bis) return {fehler:"Bitte Von- und Bis-Uhrzeit eintragen."};
+  var netto=dauerMin(e);
+  if(netto<=0) return {fehler:"Die Bis-Uhrzeit muss nach der Von-Uhrzeit liegen (Pause beachten)."};
+  if(netto>600) return {fehler:"Mehr als 10 Stunden Arbeitszeit am Tag sind gesetzlich nicht erlaubt (§ 3 ArbZG). Bitte aufteilen oder korrigieren."};
+  if(netto>540 && (+e.pause)<45) return {fehler:"Bei mehr als 9 Stunden sind mindestens 45 Minuten Pause vorgeschrieben (§ 4 ArbZG) — bitte Pause anpassen."};
+  if(netto>360 && (+e.pause)<30) return {fehler:"Bei mehr als 6 Stunden sind mindestens 30 Minuten Pause vorgeschrieben (§ 4 ArbZG) — bitte Pause eintragen."};
+  // Überschneidung mit vorhandenen Einträgen am selben Tag
+  var kollision=null;
+  lade().forEach(function(x){
+    if(x.id===e.id || x.datum!==e.datum) return;
+    if(minuten(e.von)<minuten(x.bis) && minuten(x.von)<minuten(e.bis)) kollision=x;
+  });
+  if(kollision) return {fehler:"Überschneidet sich mit dem Eintrag "+kollision.von+"–"+kollision.bis+
+    " am selben Tag. Bitte Zeiten prüfen (Doppelerfassung?)."};
+  // Rückfragen (erlaubt, aber ungewöhnlich)
+  var fragen=[];
+  var d=new Date(e.datum+"T12:00:00"), ft=feiertag(e.datum);
+  if(netto>480) fragen.push("Das sind mehr als 8 Stunden an einem Tag (Regelgrenze § 3 ArbZG). Stimmen die Zeiten?");
+  if(d.getDay()===0) fragen.push("Der "+fmtTag(e.datum)+" ist ein SONNTAG — Sonntagsarbeit ist grundsätzlich nicht zulässig (§ 9 ArbZG). Wirklich eintragen?");
+  if(ft) fragen.push("Der "+fmtTag(e.datum)+" ist ein FEIERTAG ("+ft+") — Feiertagsarbeit ist grundsätzlich nicht zulässig (§ 9 ArbZG). Wirklich eintragen?");
+  if(e.von<"06:00"||e.bis>"22:00") fragen.push("Die Zeiten liegen in der Nacht ("+e.von+"–"+e.bis+"). Stimmt das?");
+  return fragen.length? {fragen:fragen} : {};
 }
 
 function monateBefuellen(){
@@ -171,7 +240,9 @@ function formularLeeren(){
   $("abbrechen").style.display="none";
   $("von").value=""; $("bis").value=""; $("pause").value="0";
   $("sonst").value=""; $("was").value="Treppenhaus-Reinigung";
-  $("sonstwrap").style.display="none"; $("datum").value=heuteIso();
+  $("sonstwrap").style.display="none";
+  $("datum").value=heuteIso();
+  $("datum").min=BESCHAEFTIGUNGSBEGINN; $("datum").max=heuteIso();
   $("fehler").style.display="none";
 }
 
@@ -188,7 +259,7 @@ function bearbeiten(e){
 }
 
 function zeigeListe(){
-  var eintraege=monatsEintraege($("monat").value), box=$("liste");
+  var key=$("monat").value, eintraege=monatsEintraege(key), box=$("liste");
   box.innerHTML="";
   if(!eintraege.length){ box.innerHTML='<div class="leer">Noch keine Einträge in diesem Monat.</div>'; }
   var summe=0;
@@ -214,6 +285,13 @@ function zeigeListe(){
   });
   $("summe").textContent=fmtDauer(summe);
   $("summedez").textContent=summe? "(= "+fmtDez(summe)+")":"";
+  var lohn=Math.round(summe/60*STUNDENSATZ*100)/100, lz=$("lohnzeile"), mw=$("monatswarnung");
+  lz.textContent=summe? "≈ Lohn (rechnerisch): "+fmtEuro(lohn)+" bei "+fmtEuro(STUNDENSATZ)+"/h":"";
+  lz.className="lohn"+(lohn>MINIJOB_GRENZE?" ueber":"");
+  if(lohn>MINIJOB_GRENZE){
+    mw.style.display="block";
+    mw.textContent="⚠️ Über der Minijob-Grenze ("+fmtEuro(MINIJOB_GRENZE)+"/Monat)! Bitte VOR weiteren Einsätzen mit Stephan sprechen.";
+  } else { mw.style.display="none"; }
 }
 
 function nachrichtBauen(){
@@ -225,62 +303,118 @@ function nachrichtBauen(){
     zeilen.push(fmtTag(e.datum)+" "+taetigkeit(e)+" "+e.von+"–"+e.bis+
       (+e.pause? " (Pause "+e.pause+" Min)":"")+" = "+fmtDauerKurz(min)); });
   zeilen.push(""); zeilen.push("Summe: "+fmtDauer(summe)+" (= "+fmtDez(summe)+")");
-  zeilen.push(""); zeilen.push("Erstellt mit der Stundenzettel-App am "+fmtTag(heuteIso())+heuteIso().slice(0,4));
+  zeilen.push("Stundensatz "+fmtEuro(STUNDENSATZ)+"/h – Lohn (rechnerisch): "+
+              fmtEuro(Math.round(summe/60*STUNDENSATZ*100)/100));
+  zeilen.push(""); zeilen.push("Erstellt mit der Stundenzettel-App am "+fmtTagVoll(heuteIso()));
   return zeilen.join("\n");
 }
 
-/* ===== Mini-PDF-Generator (eine Seite, Helvetica, ohne Fremdbibliothek) ===== */
-function pdfBytes(text){
+/* ===== Mini-PDF-Generator: Tabellen-Layout (A4, ohne Fremdbibliothek) ===== */
+function pdfBytes(){
   function winAnsi(s){
     var map={0x2013:150,0x2014:151,0x201E:132,0x201C:147,0x201D:148,0x2018:145,
              0x2019:146,0x20AC:128,0x2026:133};
     var out=[];
-    for(var i=0;i<s.length;i++){ var c=s.charCodeAt(i);
-      out.push(c<256?c:(map[c]||63)); }
+    for(var i=0;i<s.length;i++){ var c=s.charCodeAt(i); out.push(c<256?c:(map[c]||63)); }
     return out;
   }
-  function esc(bytes){
-    var r=[];
-    bytes.forEach(function(b){
-      if(b===40||b===41||b===92) r.push(92);
-      r.push(b);
+  function lit(s){
+    var r="";
+    winAnsi(s).forEach(function(b){
+      if(b===40||b===41||b===92) r+="\\";
+      r+=String.fromCharCode(b);
     });
-    return r;
+    return "("+r+")";
   }
-  var zeilen=text.split("\n"), inhalt=[], y=800;
-  inhalt.push("BT /F1 11 Tf 14 TL 50 "+y+" Td");
-  zeilen.forEach(function(z,i){
-    var groesse = i===0 ? 15 : 11;
-    inhalt.push("/F1 "+groesse+" Tf");
-    inhalt.push("("+String.fromCharCode.apply(null, esc(winAnsi(z)))+") Tj T*");
+  var ops=[];
+  function txt(x,y,s,groesse,fett){
+    ops.push("BT /"+(fett?"F2":"F1")+" "+groesse+" Tf "+x+" "+y+" Td "+lit(s)+" Tj ET");
+  }
+  function linie(x1,y1,x2,y2,staerke,grau){
+    ops.push((grau!=null?grau:0)+" G "+(staerke||0.5)+" w "+x1+" "+y1+" m "+x2+" "+y2+" l S");
+  }
+  function box(x,y,b,h,grau){ ops.push(grau+" g "+x+" "+y+" "+b+" "+h+" re f 0 g"); }
+  function kuerze(s,max){ return s.length>max? s.slice(0,max-1)+"…" : s; }
+
+  var key=$("monat").value, eintraege=monatsEintraege(key), summe=monatsSummeMin(key);
+  var L=50, R=545, SP=[L,105,320,412,472,R]; // Spalten: Datum|Tätigkeit|Zeit|Pause|Dauer
+
+  // Kopf
+  txt(L,790,"Stundenzettel "+monatsName(key),16,true);
+  txt(L,770,"Janine Bertram — Reinigungs-/Grünpflegekraft (Minijob)",11,false);
+  txt(L,756,"Lebensraum Körnerstraße 35 GmbH · Objekt Körnerstraße 35, 27576 Bremerhaven",9,false);
+  linie(L,748,R,748,1,0.2);
+
+  // Tabellenkopf
+  var y=730, ZH=18;
+  box(L,y-ZH,R-L,ZH,0.92);
+  var kopf=["Datum","Tätigkeit","Von – Bis","Pause","Dauer"];
+  kopf.forEach(function(t,i){ txt(SP[i]+4,y-13,t,9.5,true); });
+  y-=ZH;
+
+  // Zeilen
+  eintraege.forEach(function(e,i){
+    if(i%2===1) box(L,y-ZH,R-L,ZH,0.97);
+    txt(SP[0]+4,y-13,fmtTagVoll(e.datum),9.5,false);
+    txt(SP[1]+4,y-13,kuerze(taetigkeit(e),44),9.5,false);
+    txt(SP[2]+4,y-13,e.von+" – "+e.bis,9.5,false);
+    txt(SP[3]+4,y-13,(+e.pause? e.pause+" Min":"—"),9.5,false);
+    txt(SP[4]+4,y-13,fmtDauerKurz(dauerMin(e)),9.5,false);
+    y-=ZH;
   });
-  inhalt.push("ET");
-  var stream=inhalt.join("\n");
+  if(!eintraege.length){ txt(SP[1]+4,y-13,"(keine Einträge)",9.5,false); y-=ZH; }
+
+  // Summenzeile
+  box(L,y-ZH,R-L,ZH,0.88);
+  txt(SP[0]+4,y-13,"Summe",10,true);
+  txt(SP[2]+4,y-13,"= "+fmtDez(summe),10,true);
+  txt(SP[4]+4,y-13,fmtDauerKurz(summe),10,true);
+  var yEnde=y-ZH;
+
+  // Tabellenrahmen + Spaltenlinien (Kopf bis Summe)
+  linie(L,730,R,730,0.8,0.3); linie(L,yEnde,R,yEnde,0.8,0.3);
+  for(var s=0;s<SP.length;s++){ linie(SP[s],730,SP[s],yEnde,0.5,0.55); }
+  // Zeilentrennlinien
+  for(var yy=730-ZH; yy>yEnde; yy-=ZH){ linie(L,yy,R,yy,0.4,0.75); }
+
+  // Lohnzeile
+  txt(L,yEnde-16,"Stundensatz "+fmtEuro(STUNDENSATZ)+"/h  ·  Lohn (rechnerisch): "+
+      fmtEuro(Math.round(summe/60*STUNDENSATZ*100)/100),10,false);
+
+  // Unterschriften
+  var yU=Math.min(yEnde-70,140);
+  linie(L,yU,230,yU,0.6,0.4); linie(340,yU,R,yU,0.6,0.4);
+  txt(L,yU-11,"Datum, Unterschrift Arbeitnehmerin",8,false);
+  txt(340,yU-11,"Datum, Unterschrift Arbeitgeber",8,false);
+  txt(L,50,"Erstellt mit der Stundenzettel-App am "+fmtTagVoll(heuteIso())+
+      " — Zeiten wie von der Arbeitnehmerin erfasst.",7.5,false);
+
+  // PDF zusammensetzen
+  var stream=ops.join("\n");
   var objs=[
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
     "<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream"
   ];
-  var kopf="%PDF-1.4\n", teile=[kopf], offsets=[], pos=kopf.length;
+  var kopfStr="%PDF-1.4\n", teile=[kopfStr], offsets=[], pos=kopfStr.length;
   objs.forEach(function(o,i){
     offsets.push(pos);
-    var s=(i+1)+" 0 obj\n"+o+"\nendobj\n";
-    teile.push(s); pos+=s.length;
+    var so=(i+1)+" 0 obj\n"+o+"\nendobj\n";
+    teile.push(so); pos+=so.length;
   });
   var xref="xref\n0 "+(objs.length+1)+"\n0000000000 65535 f \n";
   offsets.forEach(function(off){ xref+=("0000000000"+off).slice(-10)+" 00000 n \n"; });
-  var schluss=xref+"trailer\n<< /Size "+(objs.length+1)+" /Root 1 0 R >>\nstartxref\n"+pos+"\n%%EOF";
-  teile.push(schluss);
+  teile.push(xref+"trailer\n<< /Size "+(objs.length+1)+" /Root 1 0 R >>\nstartxref\n"+pos+"\n%%EOF");
   var gesamt=teile.join(""), bytes=new Uint8Array(gesamt.length);
   for(var i=0;i<gesamt.length;i++){ bytes[i]=gesamt.charCodeAt(i)&0xFF; }
   return bytes;
 }
 function pdfDatei(){
-  var key=$("monat").value;
-  return new File([pdfBytes(nachrichtBauen())],
-    "Stundenzettel_"+key+"_Bertram.pdf", {type:"application/pdf"});
+  return new File([pdfBytes()],
+    "Stundenzettel_"+$("monat").value+"_Bertram.pdf", {type:"application/pdf"});
 }
 
 /* ===== Aktionen ===== */
@@ -291,11 +425,13 @@ $("speichern").onclick=function(){
   var e={ id: bearbeiteId || (Date.now()+"-"+Math.random().toString(36).slice(2,7)),
           datum:$("datum").value, was:$("was").value, sonst:$("sonst").value.trim(),
           von:$("von").value, bis:$("bis").value, pause:$("pause").value };
-  var meldung="";
-  if(!e.datum) meldung="Bitte den Tag auswählen.";
-  else if(!e.von||!e.bis) meldung="Bitte Von- und Bis-Uhrzeit eintragen.";
-  else if(dauerMin(e)<=0) meldung="Die Bis-Uhrzeit muss nach der Von-Uhrzeit liegen (Pause beachten).";
-  if(meldung){ f.textContent=meldung; f.style.display="block"; return; }
+  var ergebnis=pruefe(e);
+  if(ergebnis.fehler){ f.textContent=ergebnis.fehler; f.style.display="block"; return; }
+  if(ergebnis.fragen){
+    for(var i=0;i<ergebnis.fragen.length;i++){
+      if(!confirm(ergebnis.fragen[i])) return;
+    }
+  }
   var alle=lade();
   if(bearbeiteId){ alle=alle.map(function(x){ return x.id===bearbeiteId ? e : x; }); }
   else{ alle.push(e); }
