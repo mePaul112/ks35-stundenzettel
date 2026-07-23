@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Stundenzettel — Janine</title>
+<style>
+  :root{
+    --gruen:#1f7a4d; --gruen-hell:#e7f4ec; --rand:#d7dee2; --text:#22313a;
+    --grau:#5c6b73; --rot:#b3402f; --blau:#1f5c7a; --bg:#f6f8f9; --karte:#ffffff;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg); color:var(--text); font-size:17px; line-height:1.45;}
+  header{background:var(--gruen); color:#fff; padding:14px 16px 12px;}
+  header h1{margin:0; font-size:1.15rem; font-weight:700;}
+  header .sub{font-size:.8rem; opacity:.85; margin-top:2px;}
+  main{max-width:560px; margin:0 auto; padding:12px 12px 90px;}
+  .karte{background:var(--karte); border:1px solid var(--rand); border-radius:14px;
+         padding:14px; margin-top:12px; box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .karte h2{margin:0 0 10px; font-size:1rem;}
+  label{display:block; font-size:.82rem; color:var(--grau); margin:10px 0 3px; font-weight:600;}
+  input,select{width:100%; padding:12px; font-size:1.05rem; border:1px solid var(--rand);
+               border-radius:10px; background:#fff; color:var(--text);}
+  .zeile{display:flex; gap:10px;}
+  .zeile>div{flex:1;}
+  button{border:0; border-radius:12px; padding:14px 16px; font-size:1.02rem; font-weight:700;
+         width:100%; cursor:pointer;}
+  .btn-haupt{background:var(--gruen); color:#fff; margin-top:14px;}
+  .btn-abbruch{background:#eef2f4; color:var(--text); margin-top:8px; font-weight:600; display:none;}
+  .btn-mail{background:var(--blau); color:#fff; margin-top:10px;}
+  .btn-pdf{background:#eef2f4; color:var(--text); margin-top:8px;}
+  .btn-klein{background:#eef2f4; color:var(--text); margin-top:8px; font-weight:600; font-size:.9rem; padding:11px;}
+  .hinweis{font-size:.82rem; color:var(--grau); margin-top:8px;}
+  .fehler{color:var(--rot); font-weight:700; font-size:.9rem; margin-top:8px; display:none;}
+  .eintrag{display:flex; align-items:center; gap:10px; padding:10px 0;
+           border-bottom:1px solid var(--rand);}
+  .eintrag:last-child{border-bottom:0;}
+  .eintrag.klickbar{cursor:pointer;}
+  .eintrag .datum{font-weight:700; min-width:56px;}
+  .eintrag .info{flex:1; min-width:0;}
+  .eintrag .info .was{font-weight:600;}
+  .eintrag .info .zeit{font-size:.85rem; color:var(--grau);}
+  .eintrag .dauer{font-weight:700; white-space:nowrap;}
+  .eintrag .del{width:40px; height:40px; flex:0 0 40px; border-radius:10px; background:#fbeeec;
+                color:var(--rot); font-size:1.2rem; font-weight:700; padding:0;}
+  .eintrag.aktiv{background:var(--gruen-hell); border-radius:10px; padding-left:6px; padding-right:6px;}
+  .summe{display:flex; justify-content:space-between; align-items:baseline;
+         background:var(--gruen-hell); border-radius:10px; padding:12px; margin-top:12px;
+         font-weight:700;}
+  .summe .dez{font-size:.85rem; color:var(--grau); font-weight:600;}
+  .leer{color:var(--grau); text-align:center; padding:14px 0;}
+  .monatwahl{display:flex; gap:10px; align-items:center; margin-top:12px;}
+  .monatwahl select{flex:1;}
+  #sonstwrap{display:none;}
+  .tipp{background:var(--gruen-hell); border-radius:10px; padding:10px 12px; font-size:.85rem;
+        color:var(--text); margin-top:10px;}
+  footer{position:fixed; bottom:0; left:0; right:0; background:rgba(246,248,249,.95);
+         border-top:1px solid var(--rand); padding:6px 12px; font-size:.72rem;
+         color:var(--grau); text-align:center;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧹 Stundenzettel — Janine Bertram</h1>
+  <div class="sub">Lebensraum Körnerstraße 35 GmbH · Reinigung &amp; Grünpflege</div>
+</header>
+<main>
+
+  <div class="karte">
+    <h2 id="formtitel">➕ Einsatz eintragen</h2>
+    <label for="datum">Tag</label>
+    <input type="date" id="datum">
+    <label for="was">Was wurde gemacht?</label>
+    <select id="was">
+      <option>Treppenhaus-Reinigung</option>
+      <option>Außengelände / Garten</option>
+      <option>Sonstiges</option>
+    </select>
+    <div id="sonstwrap">
+      <label for="sonst">Kurz beschreiben</label>
+      <input type="text" id="sonst" placeholder="z. B. Keller aufgeräumt">
+    </div>
+    <div class="zeile">
+      <div><label for="von">Von</label><input type="time" id="von"></div>
+      <div><label for="bis">Bis</label><input type="time" id="bis"></div>
+    </div>
+    <label for="pause">Pause</label>
+    <select id="pause">
+      <option value="0">keine Pause</option>
+      <option value="15">15 Minuten</option>
+      <option value="30">30 Minuten</option>
+      <option value="45">45 Minuten</option>
+      <option value="60">1 Stunde</option>
+    </select>
+    <div class="fehler" id="fehler"></div>
+    <button class="btn-haupt" id="speichern">✓ Eintragen</button>
+    <button class="btn-abbruch" id="abbrechen">Ändern abbrechen</button>
+    <div class="tipp">👆 Zum <b>Ändern</b> einfach unten in der Liste auf einen Eintrag tippen.
+      Löschen mit ✕. Alles bleibt gespeichert, bis du es löschst.</div>
+  </div>
+
+  <div class="karte">
+    <div class="monatwahl">
+      <h2 style="margin:0">📅 Monat:</h2>
+      <select id="monat"></select>
+    </div>
+    <div id="liste"></div>
+    <div class="summe"><span>Summe</span>
+      <span><span id="summe">0 Std 0 Min</span> <span class="dez" id="summedez"></span></span></div>
+    <button class="btn-mail" id="mailen">📧 Per E-Mail senden (Stephan + Kanzlei)</button>
+    <button class="btn-pdf" id="pdf">📄 Als PDF speichern / teilen</button>
+    <div class="zeile">
+      <div><button class="btn-klein" id="wa">WhatsApp an Stephan</button></div>
+      <div><button class="btn-klein" id="kopieren">Text kopieren</button></div>
+    </div>
+    <div class="hinweis">Am Monatsende: erst <b>PDF teilen</b> oder direkt <b>E-Mail senden</b> —
+      die E-Mail ist schon fertig ausgefüllt, du musst nur auf Senden tippen.
+      Nichts verlässt das Handy, bevor du sendest.</div>
+  </div>
+
+</main>
+<footer>Stundenzettel-App · Daten nur lokal auf diesem Gerät · Version 1.1</footer>
+
+<script>
+"use strict";
+/* ===== Einstellungen (bei Bedarf anpassen) ===== */
+var MAIL_AN   = "lebensraum@schnitger.name";      // Stephan / Lebensraum KS35 GmbH
+var MAIL_CC   = "l.wilken@kanzlei-qlk.de";        // Kanzlei qlk, Frau Wilken (Lohn) — leeren ("") = erst nur an Stephan
+var WHATSAPP  = "491707681380";                   // Stephan mobil (0170 768 13 80)
+var SPEICHER_SCHLUESSEL = "stundenzettel-bertram-v1";
+var MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August",
+              "September","Oktober","November","Dezember"];
+
+function lade(){ try{ return JSON.parse(localStorage.getItem(SPEICHER_SCHLUESSEL))||[]; }catch(e){ return []; } }
+function sichere(e){ localStorage.setItem(SPEICHER_SCHLUESSEL, JSON.stringify(e)); }
+function $(id){ return document.getElementById(id); }
+
+var bearbeiteId = null;   // id des Eintrags im Ändern-Modus, sonst null
+
+function minuten(hhmm){ var t=hhmm.split(":"); return (+t[0])*60+(+t[1]); }
+function dauerMin(e){ return minuten(e.bis)-minuten(e.von)-(+e.pause||0); }
+function fmtDauer(min){ return Math.floor(min/60)+" Std "+(min%60)+" Min"; }
+function fmtDauerKurz(min){ var h=Math.floor(min/60), m=min%60; return h+":"+(m<10?"0":"")+m+" h"; }
+function fmtDez(min){ return (Math.round(min/60*100)/100).toLocaleString("de-DE")+" h"; }
+function fmtTag(iso){ var t=iso.split("-"); return t[2]+"."+t[1]+"."; }
+function monatsSchluessel(iso){ return iso.slice(0,7); }
+function monatsName(key){ var t=key.split("-"); return MONATE[+t[1]-1]+" "+t[0]; }
+function heuteIso(){ var d=new Date(), p=function(n){return (n<10?"0":"")+n;};
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
+function taetigkeit(e){ return e.was==="Sonstiges" && e.sonst ? "Sonstiges: "+e.sonst : e.was; }
+function monatsEintraege(key){
+  return lade().filter(function(e){ return monatsSchluessel(e.datum)===key; })
+    .sort(function(a,b){ return a.datum<b.datum?-1:(a.datum>b.datum?1:0); });
+}
+
+function monateBefuellen(){
+  var keys={}; keys[monatsSchluessel(heuteIso())]=true;
+  lade().forEach(function(e){ keys[monatsSchluessel(e.datum)]=true; });
+  var liste=Object.keys(keys).sort().reverse(), sel=$("monat"), alt=sel.value;
+  sel.innerHTML="";
+  liste.forEach(function(k){ var o=document.createElement("option");
+    o.value=k; o.textContent=monatsName(k); sel.appendChild(o); });
+  sel.value = liste.indexOf(alt)>=0 ? alt : liste[0];
+}
+
+function formularLeeren(){
+  bearbeiteId=null;
+  $("formtitel").textContent="➕ Einsatz eintragen";
+  $("speichern").textContent="✓ Eintragen";
+  $("abbrechen").style.display="none";
+  $("von").value=""; $("bis").value=""; $("pause").value="0";
+  $("sonst").value=""; $("was").value="Treppenhaus-Reinigung";
+  $("sonstwrap").style.display="none"; $("datum").value=heuteIso();
+  $("fehler").style.display="none";
+}
+
+function bearbeiten(e){
+  bearbeiteId=e.id;
+  $("formtitel").textContent="✏️ Eintrag vom "+fmtTag(e.datum)+" ändern";
+  $("speichern").textContent="✓ Änderung speichern";
+  $("abbrechen").style.display="block";
+  $("datum").value=e.datum; $("was").value=e.was; $("sonst").value=e.sonst||"";
+  $("sonstwrap").style.display = e.was==="Sonstiges"?"block":"none";
+  $("von").value=e.von; $("bis").value=e.bis; $("pause").value=e.pause||"0";
+  window.scrollTo({top:0, behavior:"smooth"});
+  zeigeListe();
+}
+
+function zeigeListe(){
+  var eintraege=monatsEintraege($("monat").value), box=$("liste");
+  box.innerHTML="";
+  if(!eintraege.length){ box.innerHTML='<div class="leer">Noch keine Einträge in diesem Monat.</div>'; }
+  var summe=0;
+  eintraege.forEach(function(e){
+    var min=dauerMin(e); summe+=min;
+    var div=document.createElement("div");
+    div.className="eintrag klickbar"+(e.id===bearbeiteId?" aktiv":"");
+    div.innerHTML='<div class="datum">'+fmtTag(e.datum)+'</div>'+
+      '<div class="info"><div class="was"></div><div class="zeit">'+e.von+"–"+e.bis+
+      (+e.pause? " · Pause "+e.pause+" Min":"")+'</div></div>'+
+      '<div class="dauer">'+fmtDauerKurz(min)+'</div>'+
+      '<button class="del" title="Eintrag löschen">✕</button>';
+    div.querySelector(".was").textContent=taetigkeit(e);
+    div.onclick=function(){ bearbeiten(e); };
+    div.querySelector(".del").onclick=function(ev){
+      ev.stopPropagation();
+      if(confirm("Eintrag vom "+fmtTag(e.datum)+" löschen?")){
+        sichere(lade().filter(function(x){ return x.id!==e.id; }));
+        if(bearbeiteId===e.id) formularLeeren();
+        monateBefuellen(); zeigeListe();
+      }};
+    box.appendChild(div);
+  });
+  $("summe").textContent=fmtDauer(summe);
+  $("summedez").textContent=summe? "(= "+fmtDez(summe)+")":"";
+}
+
+function nachrichtBauen(){
+  var key=$("monat").value, eintraege=monatsEintraege(key),
+      zeilen=["Stundenzettel "+monatsName(key)+" – Janine Bertram",
+              "Lebensraum Körnerstraße 35 GmbH (Objekt Körnerstr. 35, Bremerhaven)",""],
+      summe=0;
+  eintraege.forEach(function(e){ var min=dauerMin(e); summe+=min;
+    zeilen.push(fmtTag(e.datum)+" "+taetigkeit(e)+" "+e.von+"–"+e.bis+
+      (+e.pause? " (Pause "+e.pause+" Min)":"")+" = "+fmtDauerKurz(min)); });
+  zeilen.push(""); zeilen.push("Summe: "+fmtDauer(summe)+" (= "+fmtDez(summe)+")");
+  zeilen.push(""); zeilen.push("Erstellt mit der Stundenzettel-App am "+fmtTag(heuteIso())+heuteIso().slice(0,4));
+  return zeilen.join("\n");
+}
+
+/* ===== Mini-PDF-Generator (eine Seite, Helvetica, ohne Fremdbibliothek) ===== */
+function pdfBytes(text){
+  function winAnsi(s){
+    var map={0x2013:150,0x2014:151,0x201E:132,0x201C:147,0x201D:148,0x2018:145,
+             0x2019:146,0x20AC:128,0x2026:133};
+    var out=[];
+    for(var i=0;i<s.length;i++){ var c=s.charCodeAt(i);
+      out.push(c<256?c:(map[c]||63)); }
+    return out;
+  }
+  function esc(bytes){
+    var r=[];
+    bytes.forEach(function(b){
+      if(b===40||b===41||b===92) r.push(92);
+      r.push(b);
+    });
+    return r;
+  }
+  var zeilen=text.split("\n"), inhalt=[], y=800;
+  inhalt.push("BT /F1 11 Tf 14 TL 50 "+y+" Td");
+  zeilen.forEach(function(z,i){
+    var groesse = i===0 ? 15 : 11;
+    inhalt.push("/F1 "+groesse+" Tf");
+    inhalt.push("("+String.fromCharCode.apply(null, esc(winAnsi(z)))+") Tj T*");
+  });
+  inhalt.push("ET");
+  var stream=inhalt.join("\n");
+  var objs=[
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream"
+  ];
+  var kopf="%PDF-1.4\n", teile=[kopf], offsets=[], pos=kopf.length;
+  objs.forEach(function(o,i){
+    offsets.push(pos);
+    var s=(i+1)+" 0 obj\n"+o+"\nendobj\n";
+    teile.push(s); pos+=s.length;
+  });
+  var xref="xref\n0 "+(objs.length+1)+"\n0000000000 65535 f \n";
+  offsets.forEach(function(off){ xref+=("0000000000"+off).slice(-10)+" 00000 n \n"; });
+  var schluss=xref+"trailer\n<< /Size "+(objs.length+1)+" /Root 1 0 R >>\nstartxref\n"+pos+"\n%%EOF";
+  teile.push(schluss);
+  var gesamt=teile.join(""), bytes=new Uint8Array(gesamt.length);
+  for(var i=0;i<gesamt.length;i++){ bytes[i]=gesamt.charCodeAt(i)&0xFF; }
+  return bytes;
+}
+function pdfDatei(){
+  var key=$("monat").value;
+  return new File([pdfBytes(nachrichtBauen())],
+    "Stundenzettel_"+key+"_Bertram.pdf", {type:"application/pdf"});
+}
+
+/* ===== Aktionen ===== */
+$("was").onchange=function(){ $("sonstwrap").style.display = this.value==="Sonstiges"?"block":"none"; };
+
+$("speichern").onclick=function(){
+  var f=$("fehler"); f.style.display="none";
+  var e={ id: bearbeiteId || (Date.now()+"-"+Math.random().toString(36).slice(2,7)),
+          datum:$("datum").value, was:$("was").value, sonst:$("sonst").value.trim(),
+          von:$("von").value, bis:$("bis").value, pause:$("pause").value };
+  var meldung="";
+  if(!e.datum) meldung="Bitte den Tag auswählen.";
+  else if(!e.von||!e.bis) meldung="Bitte Von- und Bis-Uhrzeit eintragen.";
+  else if(dauerMin(e)<=0) meldung="Die Bis-Uhrzeit muss nach der Von-Uhrzeit liegen (Pause beachten).";
+  if(meldung){ f.textContent=meldung; f.style.display="block"; return; }
+  var alle=lade();
+  if(bearbeiteId){ alle=alle.map(function(x){ return x.id===bearbeiteId ? e : x; }); }
+  else{ alle.push(e); }
+  sichere(alle);
+  var ziel=monatsSchluessel(e.datum);
+  formularLeeren(); monateBefuellen(); $("monat").value=ziel; zeigeListe();
+};
+
+$("abbrechen").onclick=function(){ formularLeeren(); zeigeListe(); };
+
+$("mailen").onclick=function(){
+  var key=$("monat").value,
+      url="mailto:"+MAIL_AN+
+          (MAIL_CC? "?cc="+encodeURIComponent(MAIL_CC):"?x=1")+
+          "&subject="+encodeURIComponent("Stundenzettel "+monatsName(key)+" – Janine Bertram")+
+          "&body="+encodeURIComponent(nachrichtBauen()+
+            "\n\n(Tipp: das PDF aus der App kann zusätzlich angehängt werden.)");
+  location.href=url;
+};
+
+$("pdf").onclick=function(){
+  var datei=pdfDatei();
+  if(navigator.canShare && navigator.canShare({files:[datei]})){
+    navigator.share({files:[datei], title:datei.name}).catch(function(){});
+  } else {
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(datei); a.download=datei.name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000);
+  }
+};
+
+$("wa").onclick=function(){
+  window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(nachrichtBauen()),"_blank");
+};
+$("kopieren").onclick=function(){
+  var txt=nachrichtBauen();
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){ alert("Text kopiert!"); });
+  } else { prompt("Text markieren und kopieren:", txt); }
+};
+$("monat").onchange=function(){ zeigeListe(); };
+
+formularLeeren(); monateBefuellen(); zeigeListe();
+</script>
+</body>
+</html>
